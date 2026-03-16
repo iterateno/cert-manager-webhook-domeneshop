@@ -1,49 +1,59 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/cert-manager/cert-manager/d53c0b9270f8cd90d908460d69502694e1838f5f/logo/logo-small.png" height="256" width="256" alt="cert-manager project logo" />
-</p>
+# cert-manager DNS01 webhook implementation for Domeneshop
 
-# ACME webhook example
+Implementation of a cert-manager [DNS01 webhook solver][cert-solver-doc] for [Domeneshop](https://domeneshop.no).
+Based on the [`webhook-example`](https://github.com/cert-manager/webhook-example/) code.
 
-The ACME issuer type supports an optional 'webhook' solver, which can be used
-to implement custom DNS01 challenge solving logic.
+[cert-solver-doc]: https://cert-manager.io/docs/configuration/acme/dns01/webhook/
 
-This is useful if you need to use cert-manager with a DNS provider that is not
-officially supported in cert-manager core.
+## Limitations and issues
 
-## Why not in core?
+- The resolver doesn't attempt to find a suitable domain, it uses the `ResolvedZone` in the [`acme.ChallengeRequest`][challenge-request].
+  This might cause the resolver to look up subdomains with Domeneshop, which doesn't really work.
 
-As the project & adoption has grown, there has been an influx of DNS provider
-pull requests to our core codebase. As this number has grown, the test matrix
-has become un-maintainable and so, it's not possible for us to certify that
-providers work to a sufficient level.
+  For example, if a `foo.bar.baz.example.org` certificate is requested, the `ResolvedZone` might be `bar.baz.example.org`, not `example.org`, and the Domeneshop API will not return any valid domains.
 
-By creating this 'interface' between cert-manager and DNS providers, we allow
-users to quickly iterate and test out new integrations, and then packaging
-those up themselves as 'extensions' to cert-manager.
+  Set `selector.dnsZones` in your `Issuer` config to specify the zone. See below.
+- The built-in test suite is currently not working. Use `go test ./internal/...` to test the remaining code.
 
-We can also then provide a standardised 'testing framework', or set of
-conformance tests, which allow us to validate that a DNS provider works as
-expected.
+[challenge-request]: https://pkg.go.dev/github.com/cert-manager/cert-manager@v1.20.0/pkg/acme/webhook/apis/acme/v1alpha1#ChallengeRequest
 
-## Creating your own webhook
+## Usage
 
-Webhook's themselves are deployed as Kubernetes API services, in order to allow
-administrators to restrict access to webhooks with Kubernetes RBAC.
+Install the webhook using the chart in `./deploy/cert-manager-webhook-domeneshop`.
 
-This is important, as otherwise it'd be possible for anyone with access to your
-webhook to complete ACME challenge validations and obtain certificates.
+The webhook needs to access credentials for [Domeneshop's API](https://api.domeneshop.no/docs/#section/Authentication).
+These credentials must be located in either the cluster resource namespace (typically `cert-manager`) for `ClusterIssuer`, or the same namespace as the `Issuer`.
+Remember to grant the service account running the webhook read access to this secret.
 
-To make the set up of these webhook's easier, we provide a template repository
-that can be used to get started quickly.
+Example `ClusterIssuer`:
 
-When implementing your webhook, you should set the `groupName` in the
-[values.yml](deploy/example-webhook/values.yaml) of your chart to a domain name that 
-you - as the webhook-author - own. It should not need to be adjusted by the users of
-your chart.
+```yaml
+kind: ClusterIssuer
+apiVersion: cert-manager.io/v1
+metadata:
+  name: domeneshop
+  namespace: cert-manager
+spec:
+  acme:
+    # ...
+    solvers:
+      - dns01:
+          webhook:
+            groupName: cert-manager-webhook-domeneshop.iterate.no
+            solverName: domeneshop
+            config:
+              apiSecretRef:
+                name: domeneshop-credentials
+        selector:
+          dnsZones:
+            - 'mytld.no'
+```
 
-### Creating your own repository
+## Contributing
 
 ### Running the test suite
+
+- [ ] Understand how this test suite works.  
 
 All DNS providers **must** run the DNS01 provider conformance testing suite,
 else they will have undetermined behaviour when used with cert-manager.
@@ -51,7 +61,8 @@ else they will have undetermined behaviour when used with cert-manager.
 **It is essential that you configure and run the test suite when creating a
 DNS01 webhook.**
 
-An example Go test file has been provided in [main_test.go](https://github.com/cert-manager/webhook-example/blob/master/main_test.go).
+An example Go test file has been provided
+in [main_test.go](https://github.com/iterateno/cert-manager-webhook-domeneshop/blob/master/main_test.go).
 
 You can run the test suite with:
 
@@ -61,3 +72,22 @@ $ TEST_ZONE_NAME=example.com. make test
 
 The example file has a number of areas you must fill in and replace with your
 own options in order for tests to pass.
+
+### Running integration tests with the Domeneshop provider
+
+Carefully set the following environment variables:
+
+| Name                               | Description                                                                                          |
+|------------------------------------|------------------------------------------------------------------------------------------------------|
+| `DOMENESHOP_INTEGRATION`           | Set to `1`                                                                                           |
+| `DOMENESHOP_INTEGRATION_DOMAIN`    | Set to the domain to use for testing.                                                                |                                                       |
+| `DOMENESHOP_INTEGRATION_SUBDOMAIN` | The subdomain (host) to use when testing the provider. (Default `integration._cert-manager-testing`) |
+| `DOMENESHOP_TOKEN`                 | Set to the token (key ID) from Domeneshop.                                                           |
+| `DOMENESHOP_SECRET`                | Set to the secret (key secret) from Domeneshop.                                                      |
+
+Run the integration tests:
+
+```shell
+$ go test -v -run 'Integration$' ./internal/...
+```
+

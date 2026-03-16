@@ -1,0 +1,58 @@
+[
+  {
+    "id": 274,
+    "host": "baz.foo.bar",
+    "ttl": 3600,
+    "type": "TXT",
+    "data": "sample-data"
+  },
+  {
+    "id": 572,
+    "host": "foo.bar",
+    "ttl": 60,
+    "type": "TXT",
+    "data": "sample-data-2"
+  },
+  {
+    "id": 631,
+    "host": "foo.bar",
+    "ttl": 60,
+    "type": "TXT",
+    "data": "sample-data-3"
+  },
+  {
+    "id": 42,
+    "host": "foo.bar",
+    "ttl": 60,
+    "type": "TXT",
+    "data": "sample-data-4"
+  },
+  {
+    "id": 1,
+    "host": "foo.bar",
+    "ttl": 60,
+    "type": "TXT",
+    "data": "sample-data-5"
+  },
+  {
+    "id": 572,
+    "host": "@",
+    "ttl": 60,
+    "type": "TXT",
+    "data": "sample-data-6"
+  },
+  {
+    "id": 9141,
+    "host": "foo.bar",
+    "ttl": 60,
+    "type": "TXT",
+    "data": "sample-data-7"
+  },
+  {
+    "id": 9121,
+    "host": "bar",
+    "ttl": 60,
+    "type": "TXT",
+    "data": "sample-data-8"
+  }
+]
